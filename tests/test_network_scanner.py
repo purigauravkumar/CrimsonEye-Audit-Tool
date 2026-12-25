@@ -29,7 +29,6 @@ class NetworkScannerTests(unittest.TestCase):
 
     @patch("network_scanner.socket.create_connection")
     def test_open_port_is_reported(self, create_connection):
-        connection = create_connection.return_value.__enter__.return_value
         scanner = NetworkScanner(target="127.0.0.1", start_port=8080, end_port=8080)
         port, is_open, error = scanner._scan_one(8080)
         self.assertEqual(port, 8080)
@@ -60,6 +59,40 @@ class NetworkScannerTests(unittest.TestCase):
         self.assertEqual(port, 80)
         self.assertFalse(is_open)
         self.assertIn("DNS/hostname error", error)
+
+    def test_scan_submits_only_bounded_batches(self):
+        batch_sizes = []
+
+        class RecordingExecutor:
+            def __init__(self, max_workers, thread_name_prefix):
+                self.max_workers = max_workers
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def map(self, function, iterable):
+                items = list(iterable)
+                batch_sizes.append(len(items))
+                return map(function, items)
+
+        scanner = NetworkScanner(
+            target="127.0.0.1",
+            start_port=1000,
+            end_port=1006,
+            workers=3,
+        )
+
+        with patch("network_scanner.concurrent.futures.ThreadPoolExecutor", RecordingExecutor):
+            with patch.object(scanner, "_scan_one", side_effect=lambda port: (port, False, None)):
+                result = scanner.scan()
+
+        self.assertEqual(batch_sizes, [3, 3, 1])
+        self.assertLessEqual(max(batch_sizes), scanner.workers)
+        self.assertEqual(result["open_ports"], [])
+        self.assertEqual(result["errors"], [])
 
 
 if __name__ == "__main__":
