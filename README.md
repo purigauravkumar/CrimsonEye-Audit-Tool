@@ -207,6 +207,16 @@ You can also combine JSON reporting with a network scan:
 python auditor.py --dir ./test_directory --scan-ports --json-report report.json
 ```
 
+## Automated Tests
+
+Run the regression suite with Python 3.10 or newer:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests cover baseline creation and clean checks, added/modified/deleted file detection, invalid and missing baselines, scanner input validation, and mocked TCP connection outcomes. GitHub Actions runs the suite on Python 3.10–3.13 for pushes to the main or test branches and for pull requests targeting main.
+
 ## Example FIM Workflow
 
 Create a test directory:
@@ -341,8 +351,8 @@ Current limitations include:
 - [ ] File exclusion patterns
 - [ ] HTML reporting
 - [ ] CSV reporting
-- [ ] Unit-test suite
-- [ ] GitHub Actions CI
+- [x] Unit-test suite
+- [x] GitHub Actions CI
 - [ ] Improved service/banner detection
 - [ ] IPv6 support
 - [ ] UDP scanning
