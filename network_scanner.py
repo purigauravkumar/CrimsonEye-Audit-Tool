@@ -48,7 +48,6 @@ class NetworkScanner:
         except socket.timeout:
             return port, False, None
         except OSError as exc:
-            # Connection refused/unreachable is normal for a port scan.
             if exc.errno in {
                 errno.ECONNREFUSED,
                 errno.EHOSTUNREACH,
@@ -59,7 +58,6 @@ class NetworkScanner:
             return port, False, f"{type(exc).__name__}: {exc}"
 
     def scan(self) -> dict[str, Any]:
-        ports = range(self.start_port, self.end_port + 1)
         open_ports: list[dict[str, Any]] = []
         errors: list[str] = []
 
@@ -68,23 +66,37 @@ class NetworkScanner:
             f"with {self.workers} workers..."
         )
 
+        # Submit and consume bounded batches rather than queuing every port.
         with concurrent.futures.ThreadPoolExecutor(
             max_workers=self.workers,
             thread_name_prefix="portscan",
         ) as executor:
-            futures = [executor.submit(self._scan_one, port) for port in ports]
-            for future in concurrent.futures.as_completed(futures):
-                port, is_open, error = future.result()
-                if error:
-                    errors.append(f"port {port}: {error}")
-                elif is_open:
-                    service = None
-                    try:
-                        service = socket.getservbyport(port, "tcp")
-                    except OSError:
-                        pass
-                    open_ports.append({"port": port, "service": service})
-                    print(f"[+] Port {port} OPEN" + (f" ({service})" if service else ""))
+            for batch_start in range(
+                self.start_port,
+                self.end_port + 1,
+                self.workers,
+            ):
+                batch_end = min(
+                    batch_start + self.workers,
+                    self.end_port + 1,
+                )
+                for port, is_open, error in executor.map(
+                    self._scan_one,
+                    range(batch_start, batch_end),
+                ):
+                    if error:
+                        errors.append(f"port {port}: {error}")
+                    elif is_open:
+                        service = None
+                        try:
+                            service = socket.getservbyport(port, "tcp")
+                        except OSError:
+                            pass
+                        open_ports.append({"port": port, "service": service})
+                        print(
+                            f"[+] Port {port} OPEN"
+                            + (f" ({service})" if service else "")
+                        )
 
         open_ports.sort(key=lambda item: item["port"])
 
