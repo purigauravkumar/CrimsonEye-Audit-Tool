@@ -1,5 +1,6 @@
 """Regression tests for CrimsonEye's TCP connect scanner."""
 
+import errno
 import socket
 import unittest
 from unittest.mock import patch
@@ -36,7 +37,7 @@ class NetworkScannerTests(unittest.TestCase):
         self.assertIsNone(error)
         create_connection.assert_called_once_with(("127.0.0.1", 8080), timeout=0.5)
 
-    @patch("network_scanner.socket.create_connection", side_effect=ConnectionRefusedError())
+    @patch("network_scanner.socket.create_connection", side_effect=ConnectionRefusedError(errno.ECONNREFUSED, "connection refused"))
     def test_refused_connection_is_a_closed_port_not_an_error(self, _create_connection):
         scanner = NetworkScanner(start_port=22, end_port=22)
         port, is_open, error = scanner._scan_one(22)
